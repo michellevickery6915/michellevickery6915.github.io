@@ -289,7 +289,7 @@ select,.text-input { width:100%; background:var(--bg-panel); border:1px solid va
 <script>
 'use strict';
 const TYRE_IDS=['fl','fr','rl','rr'];
-const BLE_PROFILES={tpms_ble:{services:[0x180a,'fbb0','00001816-0000-1000-8000-00805f9b34fb'],name_filter:['TPMS','Tyre','Tire','TP','ZEEPIN','FOBO'],char_uuid:'0000fbb2-0000-1000-8000-00805f9b34fb'},obd2:{services:['fff0','18f0','0000fff0-0000-1000-8000-00805f9b34fb'],name_filter:['OBD','ELM','OBDII','VEEPEAK','KONNWEI'],char_uuid:'0000fff1-0000-1000-8000-00805f9b34fb'}};
+const BLE_PROFILES={tpms_ble:{services:[0x180a,'0000fbb0-0000-1000-8000-00805f9b34fb','00001816-0000-1000-8000-00805f9b34fb'],name_filter:['TPMS','Tyre','Tire','TP','ZEEPIN','FOBO'],char_uuid:'0000fbb2-0000-1000-8000-00805f9b34fb'},obd2:{services:['0000fff0-0000-1000-8000-00805f9b34fb','000018f0-0000-1000-8000-00805f9b34fb'],name_filter:['OBD','ELM','OBDII','VEEPEAK','KONNWEI'],char_uuid:'0000fff1-0000-1000-8000-00805f9b34fb'}};
 const UNIT_FACTOR={psi:1,bar:0.0689476,kpa:6.89476};
 const UNIT_LABEL={psi:'PSI',bar:'BAR',kpa:'kPa'};
 const THRESHOLD={low:26,critical:20,high:44};

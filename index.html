@@ -378,7 +378,7 @@ function startDemo(){
 }
 function stopDemo(){if(state.demoInterval){clearInterval(state.demoInterval);state.demoInterval=null;}TYRE_IDS.forEach(id=>{state.tyres[id].pressure=null;state.tyres[id].temp=null;state.tyres[id].updated=null;});state.vehicle={speed:null,rpm:null,o2:[null,null],o2Trim:[null,null],updated:null};updateUI();updateVehicleUI();log('Demo mode stopped','info');}
 
-let obd2Buf='',obd2Idx=0;
+let obd2Buf='',obd2Idx=0,obd2Rx=0;
 const OBD2_Q=['010D\r','010C\r','0114\r','0115\r'];
 function sendOBD2(){
   if(!state.btWriteChar||state.protocol!=='obd2')return;
@@ -396,7 +396,9 @@ async function findWriteChar(notifyChar){
   catch(_){return notifyChar;}
 }
 function handleOBD2Data(dv){
-  obd2Buf+=new TextDecoder().decode(dv);
+  const chunk=new TextDecoder().decode(dv);
+  if(obd2Rx++<8)log('OBD2 rx: '+JSON.stringify(chunk),'bt');
+  obd2Buf+=chunk;
   if(!obd2Buf.includes('>'))return;
   const h=obd2Buf.replace(/[\r\n> ]/g,'').toUpperCase();obd2Buf='';
   const at=p=>h.indexOf('41'+p);

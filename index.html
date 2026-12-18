@@ -378,18 +378,17 @@ function startDemo(){
 }
 function stopDemo(){if(state.demoInterval){clearInterval(state.demoInterval);state.demoInterval=null;}TYRE_IDS.forEach(id=>{state.tyres[id].pressure=null;state.tyres[id].temp=null;state.tyres[id].updated=null;});state.vehicle={speed:null,rpm:null,o2:[null,null],o2Trim:[null,null],updated:null};updateUI();updateVehicleUI();log('Demo mode stopped','info');}
 
-let obd2Buf='',obd2Idx=0,obd2Rx=0;
+let obd2Buf='',obd2Idx=0,obd2Rx=0,obd2Queue=[],obd2Busy=false;
 const OBD2_Q=['010D\r','010C\r','0114\r','0115\r'];
-function sendOBD2(){
-  if(!state.btWriteChar||state.protocol!=='obd2')return;
-  const pid=OBD2_Q[obd2Idx];obd2Idx=(obd2Idx+1)%OBD2_Q.length;
-  obd2Write(pid);
+function obd2Send(cmd){obd2Queue.push(cmd);obd2Pump();}
+function obd2Pump(){
+  if(obd2Busy||!obd2Queue.length||!state.btWriteChar)return;
+  obd2Busy=true;obd2Write(obd2Queue.shift());
 }
 function obd2Write(cmd){
   const c=state.btWriteChar,val=new TextEncoder().encode(cmd);
   const p=c.properties.writeWithoutResponse?c.writeValueWithoutResponse(val):c.writeValue(val);
-  p.catch(err=>log('OBD2 write failed: '+err.message,'danger'));
-  return p;
+  p.catch(err=>{obd2Busy=false;log('OBD2 write failed: '+err.message,'danger');});
 }
 async function findWriteChar(notifyChar){
   try{const chars=await notifyChar.service.getCharacteristics();return chars.find(c=>c.properties.writeWithoutResponse)||chars.find(c=>c.properties.write)||notifyChar;}
@@ -405,15 +404,15 @@ function handleOBD2Data(dv){
   let k=at('0D');if(k>=0&&h.length>=k+6)state.vehicle.speed=parseInt(h.substr(k+4,2),16);
   k=at('0C');if(k>=0&&h.length>=k+8)state.vehicle.rpm=((parseInt(h.substr(k+4,2),16)<<8)|parseInt(h.substr(k+6,2),16))/4;
   for(const[pid,i]of[['14',0],['15',1]]){const j=at(pid);if(j>=0&&h.length>=j+8){const a=parseInt(h.substr(j+4,2),16),b=parseInt(h.substr(j+6,2),16);state.vehicle.o2[i]=a*0.005;state.vehicle.o2Trim[i]=b!==255?(b-128)*100/128:null;}}
-  state.vehicle.updated=new Date();updateVehicleUI();sendOBD2();
+  state.vehicle.updated=new Date();updateVehicleUI();obd2Busy=false;
+  if(!obd2Queue.length){obd2Send(OBD2_Q[obd2Idx]);obd2Idx=(obd2Idx+1)%OBD2_Q.length;}
+  obd2Pump();
 }
 async function initOBD2(){
   if(!state.btWriteChar)return;
-  for(const c of['ATZ\r','ATE0\r','ATL0\r','ATH0\r','ATSP0\r']){
-    try{await obd2Write(c);}catch(_){}
-    await new Promise(r=>setTimeout(r,300));
-  }
-  obd2Buf='';obd2Idx=0;sendOBD2();log('OBD2 ready — polling speed, RPM, O2 sensors','bt');
+  obd2Buf='';obd2Idx=0;obd2Queue=[];obd2Busy=false;
+  ['ATZ\r','ATE0\r','ATL0\r','ATH0\r','ATSP0\r'].forEach(obd2Send);
+  log('OBD2 ready — polling speed, RPM, O2 sensors','bt');
 }
 function updateVehicleUI(){
   const v=state.vehicle;

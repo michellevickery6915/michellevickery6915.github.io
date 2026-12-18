@@ -383,26 +383,32 @@ const OBD2_Q=['010D\r','010C\r','0114\r','0115\r'];
 function sendOBD2(){
   if(!state.btWriteChar||state.protocol!=='obd2')return;
   const pid=OBD2_Q[obd2Idx];obd2Idx=(obd2Idx+1)%OBD2_Q.length;
-  const val=new TextEncoder().encode(pid);
-  try{state.btWriteChar.writeValueWithoutResponse?state.btWriteChar.writeValueWithoutResponse(val):state.btWriteChar.writeValue(val);}catch(_){}
+  obd2Write(pid);
+}
+function obd2Write(cmd){
+  const c=state.btWriteChar,val=new TextEncoder().encode(cmd);
+  const p=c.properties.writeWithoutResponse?c.writeValueWithoutResponse(val):c.writeValue(val);
+  p.catch(err=>log('OBD2 write failed: '+err.message,'danger'));
+  return p;
+}
+async function findWriteChar(notifyChar){
+  try{const chars=await notifyChar.service.getCharacteristics();return chars.find(c=>c.properties.writeWithoutResponse)||chars.find(c=>c.properties.write)||notifyChar;}
+  catch(_){return notifyChar;}
 }
 function handleOBD2Data(dv){
   obd2Buf+=new TextDecoder().decode(dv);
   if(!obd2Buf.includes('>'))return;
   const h=obd2Buf.replace(/[\r\n> ]/g,'').toUpperCase();obd2Buf='';
-  if(h.startsWith('410D')&&h.length>=6)state.vehicle.speed=parseInt(h.slice(4,6),16);
-  else if(h.startsWith('410C')&&h.length>=8)state.vehicle.rpm=((parseInt(h.slice(4,6),16)<<8)|parseInt(h.slice(6,8),16))/4;
-  else if((h.startsWith('4114')||h.startsWith('4115'))&&h.length>=8){
-    const i=h.startsWith('4114')?0:1,a=parseInt(h.slice(4,6),16),b=parseInt(h.slice(6,8),16);
-    state.vehicle.o2[i]=a*0.005;state.vehicle.o2Trim[i]=b!==255?(b-128)*100/128:null;
-  }
+  const at=p=>h.indexOf('41'+p);
+  let k=at('0D');if(k>=0&&h.length>=k+6)state.vehicle.speed=parseInt(h.substr(k+4,2),16);
+  k=at('0C');if(k>=0&&h.length>=k+8)state.vehicle.rpm=((parseInt(h.substr(k+4,2),16)<<8)|parseInt(h.substr(k+6,2),16))/4;
+  for(const[pid,i]of[['14',0],['15',1]]){const j=at(pid);if(j>=0&&h.length>=j+8){const a=parseInt(h.substr(j+4,2),16),b=parseInt(h.substr(j+6,2),16);state.vehicle.o2[i]=a*0.005;state.vehicle.o2Trim[i]=b!==255?(b-128)*100/128:null;}}
   state.vehicle.updated=new Date();updateVehicleUI();sendOBD2();
 }
 async function initOBD2(){
   if(!state.btWriteChar)return;
-  const enc=new TextEncoder();
   for(const c of['ATZ\r','ATE0\r','ATL0\r','ATH0\r','ATSP0\r']){
-    try{state.btWriteChar.writeValueWithoutResponse?await state.btWriteChar.writeValueWithoutResponse(enc.encode(c)):await state.btWriteChar.writeValue(enc.encode(c));}catch(_){}
+    try{await obd2Write(c);}catch(_){}
     await new Promise(r=>setTimeout(r,300));
   }
   obd2Buf='';obd2Idx=0;sendOBD2();log('OBD2 ready — polling speed, RPM, O2 sensors','bt');
@@ -449,7 +455,7 @@ async function connectBluetooth(){
     for(const svcUuid of(profile?profile.services:[document.getElementById('customServiceUuid').value.trim()])){try{const svc=await server.getPrimaryService(svcUuid);char=await svc.getCharacteristic(charUuid);break;}catch(_){}}
     if(!char){const services=await server.getPrimaryServices();for(const svc of services){try{const chars=await svc.getCharacteristics();if(chars.length){char=chars[0];break;}}catch(_){}}}
     if(!char)throw new Error('No readable characteristic found');
-    state.btChar=char;state.btWriteChar=char;char.addEventListener('characteristicvaluechanged',onCharValue);await char.startNotifications();
+    state.btChar=char;state.btWriteChar=await findWriteChar(char);char.addEventListener('characteristicvaluechanged',onCharValue);await char.startNotifications();
     setConnectionState('connected',device.name||device.id);scanStatus.textContent='Connected to '+(device.name||device.id);log('Connected — char '+char.uuid,'bt');closeBtModal();
     if(state.protocol==='obd2')await initOBD2();
   }catch(err){setConnectionState('disconnected');const msg=err.message||String(err);document.getElementById('scanStatus').textContent='Failed: '+msg;log('Bluetooth error: '+msg,'danger');}
